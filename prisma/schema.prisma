@@ -1,0 +1,115 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String?  // Yeni eklendi: İletişim için telefon numarası
+  passwordHash String
+  role         String   @default("CUSTOMER") // ADMIN, STAFF, CUSTOMER
+  commissionRate Float   @default(25.0) // Yeni eklendi: Kargo başı hakediş ücreti (TL)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  branchId     String?  // Yeni eklendi: Personelin çalıştığı şube
+  branch       Branch?  @relation(fields: [branchId], references: [id])
+
+  shipments        Shipment[] @relation("CustomerShipments")
+  assignedShipments Shipment[] @relation("StaffShipments")
+  notifications     Notification[]
+  historyEntries    ShipmentStatusHistory[]
+}
+
+model Branch {
+  id        String   @id @default(cuid())
+  name      String
+  city      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  staff                User[]      // Yeni eklendi: Şubede çalışan personel
+  originShipments      Shipment[] @relation("OriginBranch")
+  destinationShipments Shipment[] @relation("DestinationBranch")
+  currentShipments     Shipment[] @relation("CurrentBranch")
+}
+
+model Shipment {
+  id             String   @id @default(cuid())
+  trackingNumber String   @unique
+  
+  senderName     String
+  senderPhone    String
+  senderAddress  String
+  
+  receiverName    String
+  receiverPhone   String
+  receiverAddress String
+  
+  packageType    String // Dosya, Kutu, Paket, vb.
+  weight         Float
+  width          Float?
+  height         Float?
+  length         Float?
+  
+  shippingType   String // Standart, Ekspres
+  fragile        Boolean  @default(false)
+  cashOnDelivery Boolean  @default(false)
+  amountToCollect Float?
+  
+  price          Float    @default(150.0) // Yeni eklendi: Kargodan elde edilen gelir
+  staffCommission Float?  // Yeni eklendi: Personelin bu kargodan hakedişi (sabitlenmiş)
+  
+  currentStatus          String   @default("Oluşturuldu")
+  estimatedDeliveryDate  DateTime?
+  
+  originBranchId      String
+  originBranch        Branch   @relation("OriginBranch", fields: [originBranchId], references: [id])
+  
+  destinationBranchId String
+  destinationBranch   Branch   @relation("DestinationBranch", fields: [destinationBranchId], references: [id])
+  
+  currentBranchId     String?
+  currentBranch       Branch?  @relation("CurrentBranch", fields: [currentBranchId], references: [id])
+  
+  customerId          String
+  customer            User     @relation("CustomerShipments", fields: [customerId], references: [id])
+  
+  assignedStaffId     String?
+  assignedStaff       User?    @relation("StaffShipments", fields: [assignedStaffId], references: [id])
+  
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  statusHistory       ShipmentStatusHistory[]
+}
+
+model ShipmentStatusHistory {
+  id          String   @id @default(cuid())
+  shipmentId  String
+  shipment    Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  status      String
+  note        String?
+  actorUserId String?
+  actorUser   User?    @relation(fields: [actorUserId], references: [id])
+  createdAt   DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
